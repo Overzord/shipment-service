@@ -1,6 +1,5 @@
 package com.shipment.shipmentservice.model;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -25,6 +24,4 @@ public class DeliveryAddress {
 
   @NotBlank(message = "country is required")
   private String country;
-
-
 }
