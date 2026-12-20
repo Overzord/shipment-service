@@ -8,7 +8,4 @@ import org.springframework.stereotype.Repository;
 public interface ShipmentRepository extends JpaRepository<Shipment, Long> {
 
   Shipment findByShipmentNumber(String shipmentNumber);
-
-  void deleteById(Long id);
-
 }

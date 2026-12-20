@@ -30,7 +30,7 @@ public class Shipment {
   private String shipmentNumber;
 
   @JsonManagedReference
-  @OneToMany(mappedBy = "shipment")
+  @OneToMany(mappedBy = "shipment", fetch = FetchType.EAGER)
   @Valid
   private List<ShipmentLine> shipmentLines;
 

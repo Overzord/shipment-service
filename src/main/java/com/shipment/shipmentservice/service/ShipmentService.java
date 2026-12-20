@@ -1,11 +1,10 @@
 package com.shipment.shipmentservice.service;
 
 
-import com.shipment.shipmentservice.model.DeliveryAddress;
 import com.shipment.shipmentservice.model.Shipment;
 
 public interface ShipmentService {
-  Shipment addShipment(Shipment shi);
+  Shipment addShipment(Shipment shipment);
 
   Shipment getShipmentByShipmentNumber(String shipmentNumber);
 

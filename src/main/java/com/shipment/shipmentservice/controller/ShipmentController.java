@@ -30,13 +30,13 @@ public class ShipmentController {
 
   @PutMapping("/shipment/{shipmentNumber}")
   public Shipment updateShipment(
-      @PathVariable String shipmentNumber, @RequestBody Shipment shipment) {
+      @PathVariable String shipmentNumber, @Valid @RequestBody Shipment shipment) {
     return shipmentService.updateShipment(shipmentNumber, shipment);
   }
 
   @DeleteMapping("/shipment/{shipmentNumber}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   public void deleteShipment(@PathVariable String shipmentNumber) {
-
     shipmentService.deleteShipmentByNumber(shipmentNumber);
   }
 }

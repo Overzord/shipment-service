@@ -3,102 +3,103 @@ package com.shipment.shipmentservice.serviceImpl;
 import com.shipment.shipmentservice.dao.DeliveryAddressRepository;
 import com.shipment.shipmentservice.dao.ShipmentLineRepository;
 import com.shipment.shipmentservice.dao.ShipmentRepository;
+import com.shipment.shipmentservice.exceptions.ShipmentNotFoundException;
 import com.shipment.shipmentservice.model.DeliveryAddress;
 import com.shipment.shipmentservice.model.Shipment;
 import com.shipment.shipmentservice.model.ShipmentLine;
 import com.shipment.shipmentservice.service.ShipmentService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
+@RequiredArgsConstructor
+@Transactional
 public class ShipmentServiceImpl implements ShipmentService {
 
-  @Autowired private ShipmentRepository shipmentRepository;
+  private final ShipmentRepository shipmentRepository;
+  private final ShipmentLineRepository shipmentLineRepository;
+  private final DeliveryAddressRepository deliveryAddressRepository;
 
-  @Autowired private ShipmentLineRepository shipmentLineRepository;
-
-  @Autowired private DeliveryAddressRepository deliveryAddressRepository;
-  // find shipment from the database by using method findAll
-
-
-
+  @Override
   public Shipment addShipment(Shipment shipment) {
-
-    DeliveryAddress deliveryAddress = shipment.getDeliveryAddress();
-    deliveryAddressRepository.save(deliveryAddress);
-
+    if (shipment.getDeliveryAddress() != null) {
+      deliveryAddressRepository.save(shipment.getDeliveryAddress());
+    }
     shipmentRepository.save(shipment);
 
-    if (shipment.getShipmentLines().size() > 0) {
-        for (ShipmentLine shipmentLine : shipment.getShipmentLines()) {
-          shipmentLine.setShipment(shipment);
-          shipmentLineRepository.save(shipmentLine);
-        }
-      }
-
-      return shipment;
+    for (ShipmentLine line : linesOf(shipment)) {
+      line.setShipment(shipment);
+      shipmentLineRepository.save(line);
+    }
+    return shipment;
   }
 
-
+  @Override
+  @Transactional(readOnly = true)
   public Shipment getShipmentByShipmentNumber(String shipmentNumber) {
-    return shipmentRepository.findByShipmentNumber(shipmentNumber);
+    return findOrThrow(shipmentNumber);
   }
 
+  @Override
   public Shipment updateShipment(String shipmentNumber, Shipment shipment) {
-    Shipment existingShipment = shipmentRepository.findByShipmentNumber(shipmentNumber);
-    if (existingShipment != null) {
-      if (shipment.getShipmentLines().size() > 0) {
-        for (ShipmentLine shipmentLine : shipment.getShipmentLines()) {
-          ShipmentLine line = shipmentLineRepository.getById(shipmentLine.getId());
-          if (line != null) {
-            line.setQty(shipmentLine.getQty());
-            line.setProduct(shipmentLine.getProduct());
-            line.setShipment(existingShipment);
-            shipmentLineRepository.save(line);
-          }
-        }
-      }
+    Shipment existing = findOrThrow(shipmentNumber);
 
-          DeliveryAddress line = deliveryAddressRepository.getById(existingShipment.getDeliveryAddress().getId());
-          if (line != null) {
-            line.setStreet(shipment.getDeliveryAddress().getStreet());
-            line.setPostCode(shipment.getDeliveryAddress().getPostCode());
-            line.setCountry(shipment.getDeliveryAddress().getCountry());
-//            line.setShipment(existingShipment);
-            deliveryAddressRepository.save(line);
-          }
+    for (ShipmentLine incoming : linesOf(shipment)) {
+      ShipmentLine line =
+          incoming.getId() == null
+              ? new ShipmentLine()
+              : shipmentLineRepository.findById(incoming.getId()).orElseGet(ShipmentLine::new);
+      line.setProduct(incoming.getProduct());
+      line.setQty(incoming.getQty());
+      line.setShipment(existing);
+      shipmentLineRepository.save(line);
+    }
 
+    DeliveryAddress incomingAddress = shipment.getDeliveryAddress();
+    if (incomingAddress != null) {
+      DeliveryAddress address =
+          existing.getDeliveryAddress() != null ? existing.getDeliveryAddress() : new DeliveryAddress();
+      address.setStreet(incomingAddress.getStreet());
+      address.setPostCode(incomingAddress.getPostCode());
+      address.setCountry(incomingAddress.getCountry());
+      existing.setDeliveryAddress(deliveryAddressRepository.save(address));
+    }
 
+    existing.setEdd(shipment.getEdd());
+    existing.setPackaging(shipment.getPackaging());
+    existing.setType(shipment.getType());
+    shipmentRepository.save(existing);
+    // Return a fresh view so the response includes every line, new ones included
+    shipmentRepository.flush();
+    existing.setShipmentLines(new ArrayList<>(shipmentLineRepository.findByShipment(existing)));
+    return existing;
+  }
 
-      existingShipment.setEdd(shipment.getEdd());
-      existingShipment.setPackaging(shipment.getPackaging());
-      existingShipment.setType(shipment.getType());
-      return shipmentRepository.save(existingShipment);
-    } else {
-      return null;
+  @Override
+  public void deleteShipmentByNumber(String shipmentNumber) {
+    Shipment shipment = findOrThrow(shipmentNumber);
+    shipmentLineRepository.deleteAll(shipmentLineRepository.findByShipment(shipment));
+    DeliveryAddress address = shipment.getDeliveryAddress();
+    // The shipment holds the foreign key to its address, so it must go first
+    shipmentRepository.delete(shipment);
+    if (address != null) {
+      deliveryAddressRepository.delete(address);
     }
   }
 
-  public void deleteShipmentByNumber(String shipmentNumber) {
+  private Shipment findOrThrow(String shipmentNumber) {
     Shipment shipment = shipmentRepository.findByShipmentNumber(shipmentNumber);
-    if (shipment != null) {
-      if (shipment.getShipmentLines().size() > 0) {
-        for (ShipmentLine shipmentLine : shipment.getShipmentLines()) {
-          ShipmentLine line = shipmentLineRepository.getById(shipmentLine.getId());
-          if (line != null) {
-            shipmentLineRepository.deleteById(line.getId());
-          }
-        }
+    if (shipment == null) {
+      throw new ShipmentNotFoundException(shipmentNumber);
+    }
+    return shipment;
+  }
 
-        DeliveryAddress line = deliveryAddressRepository.getById(shipment.getDeliveryAddress().getId());
-        if (line != null) {
-
-          deliveryAddressRepository.deleteById(line.getId());
-        }
-      }
-      shipmentRepository.deleteById(shipment.getId());
-        }
-
-
+  private static List<ShipmentLine> linesOf(Shipment shipment) {
+    return shipment.getShipmentLines() == null ? List.of() : shipment.getShipmentLines();
   }
 }

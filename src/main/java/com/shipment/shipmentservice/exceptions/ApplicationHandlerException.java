@@ -1,4 +1,4 @@
-package com.shipment.exceptions;
+package com.shipment.shipmentservice.exceptions;
 
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
